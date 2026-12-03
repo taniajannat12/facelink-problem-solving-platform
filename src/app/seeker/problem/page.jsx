@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -16,11 +16,17 @@ import {
 
 export default function ProblemPage() {
   const router = useRouter();
+
+  const [title, setTitle] = useState("");
   const [problem, setProblem] = useState("");
+  const [category, setCategory] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState("");
   const [selectedSolver, setSelectedSolver] = useState("");
+  const [solvers, setSolvers] = useState([]);
+  const [loadingSolvers, setLoadingSolvers] = useState(false);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const solutions = [
     {
@@ -46,27 +52,6 @@ export default function ProblemPage() {
     },
   ];
 
-  const solvers = [
-    {
-      id: "1",
-      name: "Rahim Hasan",
-      role: "Full Stack Developer",
-      skills: "Next.js · React · Authentication",
-    },
-    {
-      id: "2",
-      name: "Arif Hasan",
-      role: "React Developer",
-      skills: "React · Next.js · Firebase",
-    },
-    {
-      id: "3",
-      name: "Nabil Ahmed",
-      role: "Backend Developer",
-      skills: "Node.js · MongoDB · JWT",
-    },
-  ];
-
   const accentClasses = {
     indigo: {
       icon: "bg-indigo-50 text-indigo-600",
@@ -89,6 +74,33 @@ export default function ProblemPage() {
     (solver) => solver.id === selectedSolver
   );
 
+  useEffect(() => {
+    async function fetchSolvers() {
+      try {
+        setLoadingSolvers(true);
+
+        const response = await fetch("/api/users?accountType=solver", {
+          cache: "no-store",
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Failed to load solvers.");
+        }
+
+        setSolvers(data.users || []);
+      } catch (error) {
+        console.error("Fetch solvers error:", error);
+        setError(error.message || "Could not load solvers.");
+      } finally {
+        setLoadingSolvers(false);
+      }
+    }
+
+    fetchSolvers();
+  }, []);
+
   function handleSearch(event) {
     event.preventDefault();
 
@@ -100,13 +112,24 @@ export default function ProblemPage() {
     }
 
     setError("");
+
     router.push(
       `/seeker/dashboard/database?q=${encodeURIComponent(query)}`
     );
   }
 
-  function handleContinue() {
+  async function handleContinue() {
     setError("");
+
+    if (!title.trim()) {
+      setError("Enter a problem title.");
+      return;
+    }
+
+    if (!category) {
+      setError("Select a problem category.");
+      return;
+    }
 
     if (!problem.trim()) {
       setError("Describe your problem before continuing.");
@@ -118,31 +141,77 @@ export default function ProblemPage() {
       return;
     }
 
-    const params = new URLSearchParams({
-      problem: problem.trim(),
-    });
+    if (selected === "human") {
+      if (loadingSolvers) {
+        setError("Please wait while solvers are loading.");
+        return;
+      }
 
-    if (selected === "database") {
-      router.push(
-        `/seeker/dashboard/database?${params.toString()}`
-      );
-      return;
+      if (solvers.length === 0) {
+        setError("No registered solvers are available right now.");
+        return;
+      }
+
+      if (!selectedSolver) {
+        setError("Please select a solver before continuing.");
+        return;
+      }
     }
 
-    if (selected === "ai") {
-      router.push(`/seeker/dashboard/ai?${params.toString()}`);
-      return;
+    try {
+      setSubmitting(true);
+
+      const response = await fetch("/api/seeker/problems", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title: title.trim(),
+          description: problem.trim(),
+          category,
+          solutionPath: selected,
+          solverId: selected === "human" ? selectedSolver : null,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Problem submission failed.");
+      }
+
+      const problemId = data.problem?._id;
+
+      if (!problemId) {
+        throw new Error("Problem was saved, but its ID was not returned.");
+      }
+
+      const params = new URLSearchParams({
+        problem: problem.trim(),
+        problemId: String(problemId),
+      });
+
+      if (selected === "database") {
+        router.push(
+          `/seeker/dashboard/database?${params.toString()}`
+        );
+      } else if (selected === "ai") {
+        router.push(
+          `/seeker/dashboard/ai?${params.toString()}`
+        );
+      } else {
+        params.set("solverId", selectedSolver);
+        params.set("solverName", selectedSolverData?.name || "");
+
+        router.push(`/seeker/chat?${params.toString()}`);
+      }
+    } catch (error) {
+      console.error("Problem submission error:", error);
+      setError(error.message || "Something went wrong.");
+    } finally {
+      setSubmitting(false);
     }
-
-    if (!selectedSolver) {
-      setError("Please select a solver before continuing.");
-      return;
-    }
-
-    params.set("solverId", selectedSolver);
-    params.set("solverName", selectedSolverData?.name || "");
-
-    router.push(`/seeker/chat?${params.toString()}`);
   }
 
   return (
@@ -154,9 +223,11 @@ export default function ProblemPage() {
               <p className="text-sm font-semibold text-indigo-600">
                 FaceLink Problem Center
               </p>
+
               <h1 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">
                 What problem are you facing?
               </h1>
+
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
                 Describe your problem and choose how you want to find a solution.
               </p>
@@ -190,6 +261,7 @@ export default function ProblemPage() {
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
                 <Search size={19} />
               </div>
+
               <div>
                 <h2 className="font-bold">Find a Solution</h2>
                 <p className="text-xs text-slate-400">
@@ -209,6 +281,7 @@ export default function ProblemPage() {
                 placeholder="React, Next.js, MongoDB..."
                 className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
               />
+
               <button
                 type="submit"
                 className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
@@ -224,6 +297,7 @@ export default function ProblemPage() {
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
                 <MessageCircle size={19} />
               </div>
+
               <div>
                 <h2 className="font-bold">Describe Your Problem</h2>
                 <p className="text-xs text-slate-400">
@@ -231,6 +305,37 @@ export default function ProblemPage() {
                 </p>
               </div>
             </div>
+
+            <input
+              type="text"
+              value={title}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                setError("");
+              }}
+              maxLength={100}
+              placeholder="Problem title, e.g. Next.js Authentication Error"
+              className="mt-5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+            />
+
+            <select
+              value={category}
+              onChange={(event) => {
+                setCategory(event.target.value);
+                setError("");
+              }}
+              className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+            >
+              <option value="">Select problem category</option>
+              <option value="JavaScript">JavaScript</option>
+              <option value="React">React</option>
+              <option value="Next.js">Next.js</option>
+              <option value="Node.js">Node.js</option>
+              <option value="MongoDB">MongoDB</option>
+              <option value="Database">Database</option>
+              <option value="HTML/CSS">HTML/CSS</option>
+              <option value="Other">Other</option>
+            </select>
 
             <textarea
               value={problem}
@@ -245,8 +350,13 @@ export default function ProblemPage() {
             />
 
             <div className="mt-2 flex justify-between gap-4 text-xs text-slate-400">
-              <span>Clear details help others understand your problem.</span>
-              <span className="shrink-0">{problem.length}/500</span>
+              <span>
+                Clear details help others understand your problem.
+              </span>
+
+              <span className="shrink-0">
+                {problem.length}/500
+              </span>
             </div>
           </div>
         </div>
@@ -255,7 +365,11 @@ export default function ProblemPage() {
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-500">
             Solution Path
           </p>
-          <h2 className="mt-1 text-xl font-bold">Choose How to Solve</h2>
+
+          <h2 className="mt-1 text-xl font-bold">
+            Choose How to Solve
+          </h2>
+
           <p className="mt-1 text-sm text-slate-500">
             Select the option that best fits your problem.
           </p>
@@ -316,9 +430,11 @@ export default function ProblemPage() {
                     <h3 className="mt-5 font-bold text-slate-800">
                       {solution.title}
                     </h3>
+
                     <p className="mt-2 text-sm leading-6 text-slate-500">
                       {solution.description}
                     </p>
+
                     <div className="mt-5 text-xs font-semibold text-indigo-600">
                       {isSelected ? "Selected" : "Select option →"}
                     </div>
@@ -331,8 +447,9 @@ export default function ProblemPage() {
                           htmlFor="solver"
                           className="text-xs font-semibold text-slate-600"
                         >
-                          Select a Solver
+                          Select a Registered Solver
                         </label>
+
                         <select
                           id="solver"
                           value={selectedSolver}
@@ -340,23 +457,36 @@ export default function ProblemPage() {
                             setSelectedSolver(event.target.value);
                             setError("");
                           }}
-                          className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                          disabled={loadingSolvers}
+                          className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-wait disabled:bg-slate-100"
                         >
-                          <option value="">Choose a solver</option>
+                          <option value="">
+                            {loadingSolvers
+                              ? "Loading solvers..."
+                              : "Choose a solver"}
+                          </option>
+
                           {solvers.map((solver) => (
                             <option key={solver.id} value={solver.id}>
-                              {solver.name} — {solver.role}
+                              {solver.name} — {solver.skills || "Skills not added"}
                             </option>
                           ))}
                         </select>
+
+                        {!loadingSolvers && solvers.length === 0 && (
+                          <p className="mt-2 text-xs text-red-500">
+                            No registered solvers found.
+                          </p>
+                        )}
 
                         {selectedSolverData && (
                           <div className="mt-3 rounded-xl bg-violet-50 p-3">
                             <p className="text-sm font-semibold text-slate-800">
                               {selectedSolverData.name}
                             </p>
+
                             <p className="mt-1 text-xs text-slate-500">
-                              {selectedSolverData.skills}
+                              {selectedSolverData.skills || "No skills added yet."}
                             </p>
                           </div>
                         )}
@@ -373,13 +503,19 @@ export default function ProblemPage() {
           <button
             type="button"
             onClick={handleContinue}
+            disabled={submitting}
             className={`inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold transition ${
-              selected
+              selected && !submitting
                 ? "bg-indigo-600 text-white hover:bg-indigo-700"
                 : "cursor-not-allowed bg-slate-200 text-slate-400"
             }`}
           >
-            {selected === "human" ? "Continue to Chat" : "Continue"}
+            {submitting
+              ? "Submitting..."
+              : selected === "human"
+                ? "Continue to Chat"
+                : "Continue"}
+
             <ArrowRight size={16} />
           </button>
         </div>

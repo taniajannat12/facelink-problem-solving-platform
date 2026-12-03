@@ -5,54 +5,50 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
-const API_URL = "http://localhost:5000/api/chat";
-
 export default function SeekerChat() {
   const searchParams = useSearchParams();
 
+  const problemId = searchParams.get("problemId");
+
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState([]);
+  const [problemInfo, setProblemInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
-  const conversationId =
-    searchParams.get("conversationId") ||
-    searchParams.get("problemId") ||
-    "problem123";
-
-  const solverId = searchParams.get("solverId") || "solver456";
-  const solverName = searchParams.get("solverName") || "Arif Hasan";
-  const seekerId = searchParams.get("seekerId") || "seeker123";
-  const seekerName = searchParams.get("seekerName") || "Rahim Hasan";
-
-  const problem =
-    searchParams.get("problem") || "";
-  const problemTitle =
-    searchParams.get("title") || "Next.js Authentication Problem";
+  const solverName = problemInfo?.solverName || "Assigned Solver";
+  const problemTitle = problemInfo?.title || "Problem Discussion";
+  const problem = problemInfo?.description || "";
 
   const loadMessages = useCallback(async (showLoading = false) => {
+    if (!problemId) {
+      setError("Problem ID is missing.");
+      setLoading(false);
+      return;
+    }
+
     if (showLoading) setLoading(true);
 
     try {
       const response = await fetch(
-        `${API_URL}/${encodeURIComponent(conversationId)}/messages`,
-        { cache: "no-store" }
+        `/api/chat/${encodeURIComponent(problemId)}/messages`,
+        {
+          cache: "no-store",
+        }
       );
-
-      if (!response.ok) {
-        throw new Error("Could not load messages.");
-      }
 
       const result = await response.json();
 
-      if (!result.success) {
+      if (!response.ok || !result.success) {
         throw new Error(result.message || "Could not load messages.");
       }
 
+      setProblemInfo(result.problem);
+
       setMessages(
         (result.messages || []).map((item) => ({
-          id: item.id,
+          id: item._id || item.id,
           sender: item.senderRole || item.sender,
           senderId: item.senderId,
           name: item.senderName || item.name || "User",
@@ -62,55 +58,49 @@ export default function SeekerChat() {
                 hour: "2-digit",
                 minute: "2-digit",
               })
-            : item.time || "",
+            : "",
         }))
       );
 
       setError("");
-    } catch {
-      setError(
-       "cannot connect with Backend"
-     
-      );
+    } catch (err) {
+      setError(err.message || "Could not connect with backend.");
     } finally {
       if (showLoading) setLoading(false);
     }
-  }, [conversationId]);
+  }, [problemId]);
 
   useEffect(() => {
     loadMessages(true);
+
+    if (!problemId) return;
 
     const intervalId = setInterval(() => {
       loadMessages(false);
     }, 2000);
 
     return () => clearInterval(intervalId);
-  }, [loadMessages]);
+  }, [loadMessages, problemId]);
 
   async function sendMessage(e) {
-    if (e) e.preventDefault();
+    e.preventDefault();
 
     const text = message.trim();
 
-    if (!text || sending) return;
+    if (!text || sending || !problemId) return;
 
     setSending(true);
     setError("");
 
     try {
       const response = await fetch(
-        `${API_URL}/${encodeURIComponent(conversationId)}/messages`,
+        `/api/chat/${encodeURIComponent(problemId)}/messages`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            senderId: seekerId,
-            senderRole: "seeker",
-            senderName: seekerName,
-            text,
-          }),
+          body: JSON.stringify({ text }),
         }
       );
 
@@ -123,7 +113,7 @@ export default function SeekerChat() {
       setMessage("");
       await loadMessages(false);
     } catch (err) {
-      setError(err.message || "Message send kora jayni.");
+      setError(err.message || "Message could not be sent.");
     } finally {
       setSending(false);
     }
@@ -163,7 +153,7 @@ export default function SeekerChat() {
               )}
 
               <span className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-600">
-                In Progress
+                {problemInfo?.status || "In Progress"}
               </span>
             </div>
 
@@ -254,9 +244,9 @@ export default function SeekerChat() {
                 </p>
               ) : (
                 messages.map((item) => {
-                  const isMine = item.senderId
-                    ? item.senderId === seekerId
-                    : item.sender === "seeker" || item.sender === "user";
+                  const isMine =
+                    String(item.senderId) === String(problemInfo?.seekerId) ||
+                    item.sender === "seeker";
 
                   return (
                     <div
@@ -320,7 +310,9 @@ export default function SeekerChat() {
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                   aria-label="Send message"
                 >
-                  {sending ? "..." : (
+                  {sending ? (
+                    "..."
+                  ) : (
                     <svg
                       width="18"
                       height="18"

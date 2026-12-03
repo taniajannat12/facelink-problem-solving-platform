@@ -1,17 +1,12 @@
-
 const express = require("express");
 const router = express.Router();
 
 const profile = {
-  id: "C221001",
-  name: "Rahim Hasan",
-  email: "rahim@example.com",
-  role: "Solver",
   title: "Full Stack Developer · Web Problem Solver",
   verified: true,
   available: true,
   about:
-    "Rahim helps developers understand difficult technical issues, debug errors, and find practical solutions. His focus is on clear explanations rather than simply giving an answer.",
+    "Helps developers understand difficult technical issues, debug errors, and find practical solutions.",
   skills: [
     "React",
     "Next.js",
@@ -20,45 +15,54 @@ const profile = {
     "Express.js",
     "MongoDB",
   ],
-  problemsSolved: 42,
-  satisfaction: 86,
-  fullySatisfied: 24,
-  satisfied: 10,
-  partial: 3,
-  peopleHelped: 31,
-  joined: "September 2026",
+  problemsSolved: 0,
+  satisfaction: 0,
+  fullySatisfied: 0,
+  satisfied: 0,
+  partial: 0,
+  peopleHelped: 0,
 };
 
-const problems = [
-  {
-    id: "SP001",
-    title: "Next.js authentication issue",
-    category: "Authentication",
-    satisfaction: 100,
-    seeker: "Nabila Hasan",
-  },
-  {
-    id: "SP002",
-    title: "MongoDB connection problem",
-    category: "Database",
-    satisfaction: 60,
-    seeker: "Tanvir Ahmed",
-  },
-  {
-    id: "SP003",
-    title: "React state management issue",
-    category: "React",
-    satisfaction: 100,
-    seeker: "Nusrat Jahan",
-  },
-];
+const problems = [];
 
-router.get("/profile", (req, res) => {
-  res.json({
-    success: true,
-    profile,
-    problems,
-  });
+router.get("/profile", async (req, res) => {
+  try {
+    const response = await fetch(
+      "http://localhost:3000/api/solver/profile",
+      {
+        headers: {
+          cookie: req.headers.cookie || "",
+        },
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      return res.status(response.status || 500).json({
+        success: false,
+        message: data.message || "Unable to load solver profile.",
+      });
+    }
+
+    const userProfile = {
+      ...profile,
+      ...data.profile,
+    };
+
+    return res.json({
+      success: true,
+      profile: userProfile,
+      problems,
+    });
+  } catch (error) {
+    console.error("Solver profile error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load solver profile.",
+    });
+  }
 });
 
 module.exports = router;

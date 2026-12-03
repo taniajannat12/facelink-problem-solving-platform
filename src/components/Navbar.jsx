@@ -1,6 +1,7 @@
 
 "use client";
 
+import AuthMenu from "@/components/AuthMenu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -23,7 +24,6 @@ export default function Navbar() {
       name: "Home",
       href: "/",
     },
-   
     {
       name: "Seeker",
       href: "/seeker/dashboard",
@@ -48,9 +48,7 @@ export default function Navbar() {
   return (
     <nav className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl">
       <div className="mx-auto max-w-7xl px-6">
-
         <div className="flex h-20 items-center justify-between">
-
           <Link
             href="/"
             onClick={() => {
@@ -75,7 +73,6 @@ export default function Navbar() {
           </Link>
 
           <div className="hidden items-center gap-1 md:flex">
-
             {navItems.map((item) => {
               const active = isActive(item.href);
 
@@ -99,7 +96,6 @@ export default function Navbar() {
             })}
 
             <div className="relative">
-
               <button
                 onClick={() => setProfileOpen(!profileOpen)}
                 className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-300 ${
@@ -129,7 +125,6 @@ export default function Navbar() {
 
               {profileOpen && (
                 <div className="absolute right-0 top-14 w-52 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-200/60">
-
                   <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                     Choose Profile
                   </p>
@@ -166,18 +161,14 @@ export default function Navbar() {
                       </Link>
                     );
                   })}
-
                 </div>
               )}
             </div>
           </div>
 
-          <Link
-            href="/login"
-            className="hidden items-center justify-center rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-indigo-500/30 sm:flex"
-          >
-            Login
-          </Link>
+          <div className="hidden sm:block">
+            <AuthMenu />
+          </div>
 
           <button
             onClick={() => setMenuOpen(!menuOpen)}
@@ -185,14 +176,11 @@ export default function Navbar() {
           >
             {menuOpen ? "✕" : "☰"}
           </button>
-
         </div>
 
         {menuOpen && (
           <div className="pb-5 md:hidden">
-
             <div className="flex flex-col gap-1 border-t border-slate-200 pt-3">
-
               {navItems.map((item) => {
                 const active = isActive(item.href);
 
@@ -213,7 +201,6 @@ export default function Navbar() {
               })}
 
               <div className="mt-1 rounded-xl border border-slate-100 bg-slate-50/50 p-2">
-
                 <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   Profile
                 </p>
@@ -232,23 +219,15 @@ export default function Navbar() {
                     {item.name}
                   </Link>
                 ))}
-
               </div>
 
-              <Link
-                href="/login"
-                onClick={() => setMenuOpen(false)}
-                className="mt-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 text-center text-sm font-semibold text-white"
-              >
-                Login
-              </Link>
-
+              <div className="mt-3 border-t border-slate-200 pt-4">
+                <AuthMenu />
+              </div>
             </div>
           </div>
         )}
-
       </div>
     </nav>
   );
 }
-

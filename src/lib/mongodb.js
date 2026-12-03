@@ -1,23 +1,53 @@
+
+// import dns from "node:dns";
+
+// dns.setServers(["8.8.8.8", "1.1.1.1"]);
+
+// import { MongoClient } from "mongodb";
+
+// const uri = process.env.MONGODB_URI;
+
+// if (!uri) {
+//   throw new Error("MONGODB_URI is missing");
+// }
+
+// const globalForMongo = globalThis;
+
+// const client =
+//   globalForMongo.mongoClient ||
+//   new MongoClient(uri, {
+//     serverSelectionTimeoutMS: 10000,
+//   });
+
+// if (process.env.NODE_ENV !== "production") {
+//   globalForMongo.mongoClient = client;
+// }
+
+// export default client;
+
+import dns from "node:dns";
+
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
+
 import { MongoClient } from "mongodb";
 
-const uri =
-  process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/facelink";
+const uri = process.env.MONGODB_URI;
 
-const options = {};
-
-let client;
-let clientPromise;
-
-if (process.env.NODE_ENV === "development") {
-  if (!global._mongoClientPromise) {
-    client = new MongoClient(uri, options);
-    global._mongoClientPromise = client;
-  }
-
-  clientPromise = global._mongoClientPromise;
-} else {
-  client = new MongoClient(uri, options);
-  clientPromise = client;
+if (!uri) {
+  throw new Error("MONGODB_URI is missing");
 }
 
-export default clientPromise;
+const globalForMongo = globalThis;
+
+const client =
+  globalForMongo.mongoClient ||
+  new MongoClient(uri, {
+    serverSelectionTimeoutMS: 20000,
+    connectTimeoutMS: 20000,
+  });
+
+if (process.env.NODE_ENV !== "production") {
+  globalForMongo.mongoClient = client;
+}
+
+export default client;

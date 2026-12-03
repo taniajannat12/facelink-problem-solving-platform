@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -12,11 +13,18 @@ import {
   Eye,
   ChevronDown,
   RefreshCw,
+  X,
 } from "lucide-react";
 
-const API = "http://localhost:5000/api/admin";
+const API = "/api/admin/problems";
 
-const STATUS_OPTIONS = ["Pending", "In Progress", "Solved"];
+const STATUS_OPTIONS = [
+  "Pending",
+  "Accepted",
+  "In Progress",
+  "Solution Submitted",
+  "Completed",
+];
 
 export default function ManageProblemsPage() {
   const [problems, setProblems] = useState([]);
@@ -34,52 +42,41 @@ export default function ManageProblemsPage() {
     setSuccessMessage("");
 
     try {
-      const response = await fetch(`${API}/problems`);
-
-      if (!response.ok) {
-        throw new Error("Failed to load problems.");
-      }
-
+      const response = await fetch(API, { cache: "no-store" });
       const data = await response.json();
 
-      if (!data.success || !Array.isArray(data.problems)) {
-        throw new Error("Invalid problems response.");
+      if (!response.ok || !data.success || !Array.isArray(data.problems)) {
+        throw new Error(data.message || "Failed to load problems.");
       }
 
-      const formattedProblems = data.problems.map((problem, index) => ({
+      const formattedProblems = data.problems.map((problem) => ({
         ...problem,
-        id: String(problem.id ?? problem._id ?? `FL-${1024 + index}`),
+        id: String(problem.id ?? problem._id),
         title: problem.title || "Untitled Problem",
         seeker: problem.seeker || problem.seekerName || "Unknown",
-        technology:
-          problem.technology || problem.techStack || "Not specified",
-        date: problem.date
-          ? problem.date
-          : problem.createdAt
-            ? new Date(problem.createdAt).toLocaleDateString("en-US", {
-                month: "short",
-                day: "2-digit",
-                year: "numeric",
-              })
-            : "—",
+        solver: problem.solver || problem.solverName || "Not assigned",
+        technology: problem.technology || problem.category || "Not specified",
+        date: problem.createdAt
+          ? new Date(problem.createdAt).toLocaleDateString("en-US", {
+              month: "short",
+              day: "2-digit",
+              year: "numeric",
+            })
+          : "—",
         status: problem.status || "Pending",
         description: problem.description || "No description available.",
       }));
 
       setProblems(formattedProblems);
 
-      setSelectedProblem((current) => {
-        if (!current) return null;
-
-        return (
-          formattedProblems.find((problem) => problem.id === current.id) ||
-          null
-        );
-      });
-    } catch {
-      setApiError(
-        "Could not connect to the problems API. Make sure the backend is running on port 5000."
+      setSelectedProblem((current) =>
+        current
+          ? formattedProblems.find((problem) => problem.id === current.id) ||
+            null
+          : null
       );
+    } catch (error) {
+      setApiError(error.message || "Could not load problems.");
     } finally {
       setLoading(false);
     }
@@ -119,7 +116,7 @@ export default function ManageProblemsPage() {
 
     try {
       const response = await fetch(
-        `${API}/problems/${encodeURIComponent(id)}/status`,
+        `${API}/${encodeURIComponent(id)}/status`,
         {
           method: "PATCH",
           headers: {
@@ -129,7 +126,7 @@ export default function ManageProblemsPage() {
         }
       );
 
-      const data = await response.json().catch(() => ({}));
+      const data = await response.json();
 
       if (!response.ok || !data.success) {
         throw new Error(data.message || "Could not update problem status.");
@@ -147,16 +144,14 @@ export default function ManageProblemsPage() {
 
       setSuccessMessage("Problem status updated successfully.");
     } catch (error) {
-      setApiError(
-        error.message || "Could not update the problem status."
-      );
+      setApiError(error.message || "Could not update problem status.");
     } finally {
       setUpdating(false);
     }
   };
 
-  const solved = problems.filter(
-    (problem) => problem.status === "Solved"
+  const completed = problems.filter(
+    (problem) => problem.status === "Completed"
   ).length;
 
   const pending = problems.filter(
@@ -165,6 +160,10 @@ export default function ManageProblemsPage() {
 
   const inProgress = problems.filter(
     (problem) => problem.status === "In Progress"
+  ).length;
+
+  const accepted = problems.filter(
+    (problem) => problem.status === "Accepted"
   ).length;
 
   return (
@@ -180,7 +179,7 @@ export default function ManageProblemsPage() {
               Back to Dashboard
             </Link>
 
-            <h1 className="text-2xl pt-16 font-bold sm:text-3xl">
+            <h1 className="pt-16 text-2xl font-bold sm:text-3xl">
               Manage Problems
             </h1>
 
@@ -219,12 +218,8 @@ export default function ManageProblemsPage() {
             icon={BriefcaseBusiness}
           />
           <StatCard title="Pending" value={pending} icon={AlertCircle} />
-          <StatCard
-            title="In Progress"
-            value={inProgress}
-            icon={Clock3}
-          />
-          <StatCard title="Solved" value={solved} icon={CheckCircle2} />
+          <StatCard title="Accepted" value={accepted} icon={CheckCircle2} />
+          <StatCard title="Completed" value={completed} icon={CheckCircle2} />
         </section>
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -251,7 +246,7 @@ export default function ManageProblemsPage() {
               </button>
             </div>
 
-            <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_200px]">
+            <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_220px]">
               <div className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 px-3 focus-within:border-indigo-400">
                 <Search size={17} className="shrink-0 text-slate-400" />
                 <input
@@ -287,7 +282,7 @@ export default function ManageProblemsPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left">
+            <table className="w-full min-w-[900px] text-left">
               <thead className="bg-slate-50">
                 <tr className="text-xs text-slate-500">
                   <th className="px-5 py-4 font-semibold">Problem</th>
@@ -307,15 +302,6 @@ export default function ManageProblemsPage() {
                       className="px-5 py-12 text-center text-sm text-slate-500"
                     >
                       Loading problems...
-                    </td>
-                  </tr>
-                ) : apiError && problems.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-5 py-12 text-center text-sm text-red-500"
-                    >
-                      Unable to load problems.
                     </td>
                   </tr>
                 ) : filteredProblems.length === 0 ? (
@@ -384,7 +370,6 @@ export default function ManageProblemsPage() {
           <div className="border-t border-slate-100 px-5 py-4">
             <p className="text-xs text-slate-500">
               Showing {filteredProblems.length} of {problems.length} problems
-              <span className="ml-2 text-slate-400">• Backend API</span>
             </p>
           </div>
         </section>
@@ -402,7 +387,7 @@ export default function ManageProblemsPage() {
             aria-modal="true"
             aria-labelledby="problem-modal-title"
             onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -422,19 +407,24 @@ export default function ManageProblemsPage() {
                 onClick={() => setSelectedProblem(null)}
                 disabled={updating}
                 aria-label="Close details"
-                className="rounded-lg px-3 py-1 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50"
+                className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50"
               >
-                ✕
+                <X size={18} />
               </button>
             </div>
 
             <div className="mt-5 space-y-4 text-sm">
               <Detail label="Seeker" value={selectedProblem.seeker} />
+              <Detail label="Solver" value={selectedProblem.solver} />
               <Detail
                 label="Technology"
                 value={selectedProblem.technology}
               />
               <Detail label="Submitted" value={selectedProblem.date} />
+              <Detail
+                label="Solution Path"
+                value={selectedProblem.solutionPath}
+              />
 
               <div>
                 <p className="mb-1 text-xs font-semibold text-slate-500">
@@ -449,6 +439,7 @@ export default function ManageProblemsPage() {
                 <p className="mb-2 text-xs font-semibold text-slate-500">
                   Update Status
                 </p>
+
                 <select
                   value={selectedProblem.status}
                   disabled={updating}
@@ -476,7 +467,7 @@ export default function ManageProblemsPage() {
               type="button"
               disabled={updating}
               onClick={() => setSelectedProblem(null)}
-              className="mt-6 w-full rounded-xl bg-slate-900 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-6 w-full rounded-xl bg-slate-900 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
             >
               Done
             </button>
@@ -501,13 +492,15 @@ function StatCard({ title, value, icon: Icon }) {
 
 function StatusBadge({ status }) {
   const styles = {
-    Solved: "bg-emerald-50 text-emerald-600",
     Pending: "bg-amber-50 text-amber-600",
+    Accepted: "bg-violet-50 text-violet-600",
     "In Progress": "bg-blue-50 text-blue-600",
+    "Solution Submitted": "bg-indigo-50 text-indigo-600",
+    Completed: "bg-emerald-50 text-emerald-600",
   };
 
   const Icon =
-    status === "Solved"
+    status === "Completed"
       ? CheckCircle2
       : status === "Pending"
         ? AlertCircle
@@ -529,7 +522,9 @@ function Detail({ label, value }) {
   return (
     <div className="flex items-start justify-between gap-4">
       <span className="text-slate-500">{label}</span>
-      <span className="text-right font-semibold text-slate-800">{value}</span>
+      <span className="text-right font-semibold text-slate-800">
+        {value}
+      </span>
     </div>
   );
 }

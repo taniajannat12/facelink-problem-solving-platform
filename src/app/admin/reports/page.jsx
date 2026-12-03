@@ -9,12 +9,11 @@ import {
   CheckCircle2,
   Clock3,
   TrendingUp,
-  Star,
   Activity,
   RefreshCw,
 } from "lucide-react";
 
-const API = "http://localhost:5000/api/admin/reports";
+const API = "/api/admin/reports";
 
 export default function ReportsPage() {
   const [report, setReport] = useState(null);
@@ -33,9 +32,9 @@ export default function ReportsPage() {
         throw new Error(data.message || "Failed to load reports.");
       }
 
-      setReport(data.reports || data.data || data);
+      setReport(data);
     } catch (err) {
-      setError(err.message || "Could not connect to the backend.");
+      setError(err.message || "Could not load reports.");
     } finally {
       setLoading(false);
     }
@@ -61,10 +60,9 @@ export default function ReportsPage() {
         <div className="rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
           <p className="font-semibold text-red-600">{error}</p>
           <button
-            type="button"
             onClick={fetchReports}
             disabled={loading}
-            className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
           >
             Try Again
           </button>
@@ -73,26 +71,31 @@ export default function ReportsPage() {
     );
   }
 
-  const summary = report?.summary || report?.stats || {};
-  const monthlyUsers = report?.monthlyUsers || [];
-  const technologies = report?.technologies || [];
+  const stats = report?.stats || {};
+  const categoryBreakdown = report?.categoryBreakdown || [];
   const topSolvers = report?.topSolvers || [];
-  const problemStatus = report?.problemStatus || {};
+  const monthlyTrend = report?.monthlyTrend || [];
 
-  const totalUsers = summary.totalUsers ?? 0;
-  const totalProblems = summary.totalProblems ?? 0;
-  const solved = problemStatus.solved ?? summary.solvedProblems ?? 0;
-  const inProgress = problemStatus.inProgress ?? 0;
-  const pending = problemStatus.pending ?? summary.pendingProblems ?? 0;
-
-  const maxUsers = Math.max(
-    1,
-    ...monthlyUsers.map((item) => Number(item.users) || 0)
-  );
+  const totalProblems = stats.totalProblems || 0;
+  const completed = stats.completed || 0;
+  const pending = stats.pending || 0;
+  const accepted = stats.accepted || 0;
+  const inProgress = stats.inProgress || 0;
+  const solutionSubmitted = stats.solutionSubmitted || 0;
 
   const completionRate = totalProblems
-    ? Math.round((solved / totalProblems) * 100)
+    ? Math.round((completed / totalProblems) * 100)
     : 0;
+
+  const maxProblems = Math.max(
+    1,
+    ...monthlyTrend.map((item) => item.count)
+  );
+
+  const maxCategory = Math.max(
+    1,
+    ...categoryBreakdown.map((item) => item.count)
+  );
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
@@ -106,7 +109,7 @@ export default function ReportsPage() {
               Back to Dashboard
             </Link>
 
-            <h1 className="text-xl pt-16 font-bold sm:text-2xl">
+            <h1 className="pt-16 text-xl font-bold sm:text-2xl">
               Reports & Analytics
             </h1>
 
@@ -116,10 +119,9 @@ export default function ReportsPage() {
           </div>
 
           <button
-            type="button"
             onClick={fetchReports}
             disabled={loading}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold transition hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw
               size={14}
@@ -132,40 +134,33 @@ export default function ReportsPage() {
 
       <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
         {error && (
-          <div
-            role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
-            <button
-              type="button"
-              onClick={fetchReports}
-              className="ml-2 font-semibold underline"
-            >
-              Retry
-            </button>
           </div>
         )}
 
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Total Users"
-            value={totalUsers}
-            note="Registered users"
+            value={stats.totalUsers || 0}
+            note={`${stats.totalSeekers || 0} seekers · ${stats.totalSolvers || 0} solvers`}
             icon={Users}
           />
+
           <StatCard
             title="Total Problems"
             value={totalProblems}
             note="Submitted problems"
             icon={BriefcaseBusiness}
           />
+
           <StatCard
-            title="Problems Solved"
-            value={solved}
+            title="Problems Completed"
+            value={completed}
             note={`${completionRate}% completion rate`}
             icon={CheckCircle2}
           />
+
           <StatCard
             title="Pending Problems"
             value={pending}
@@ -175,37 +170,36 @@ export default function ReportsPage() {
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="font-bold">User Growth</h2>
+              <h2 className="font-bold">Problem Submission Trend</h2>
               <p className="mt-1 text-xs text-slate-500">
-                Monthly user activity overview
+                Monthly submitted problems
               </p>
             </div>
 
-            <span className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-600">
-              <TrendingUp size={14} className="mr-1 inline" />
-              Backend data
-            </span>
+            <TrendingUp size={20} className="text-indigo-600" />
           </div>
 
-          {monthlyUsers.length ? (
+          {monthlyTrend.length ? (
             <div className="mt-8 flex h-56 items-end justify-around gap-3 border-b border-slate-200 px-2">
-              {monthlyUsers.map((item, index) => (
+              {monthlyTrend.map((item, index) => (
                 <div
                   key={`${item.month}-${index}`}
                   className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2"
                 >
-                  <span className="text-[10px] font-semibold text-slate-500 sm:text-xs">
-                    {item.users}
+                  <span className="text-xs font-semibold text-slate-500">
+                    {item.count}
                   </span>
+
                   <div
                     className="w-full max-w-14 rounded-t-lg bg-indigo-500 transition hover:bg-indigo-600"
                     style={{
-                      height: `${((Number(item.users) || 0) / maxUsers) * 75}%`,
+                      height: `${(item.count / maxProblems) * 75}%`,
                     }}
-                    title={`${item.month}: ${item.users} users`}
+                    title={`${item.month}: ${item.count} problems`}
                   />
+
                   <span className="pb-2 text-xs text-slate-500">
                     {item.month}
                   </span>
@@ -213,7 +207,7 @@ export default function ReportsPage() {
               ))}
             </div>
           ) : (
-            <EmptyState message="No monthly user data available." />
+            <EmptyState message="No monthly problem data available." />
           )}
         </section>
 
@@ -226,17 +220,33 @@ export default function ReportsPage() {
 
             <div className="mt-6 space-y-5">
               <ProgressRow
-                label="Solved"
-                count={solved}
+                label="Completed"
+                count={completed}
                 total={totalProblems}
                 color="bg-emerald-500"
               />
+
+              <ProgressRow
+                label="Solution Submitted"
+                count={solutionSubmitted}
+                total={totalProblems}
+                color="bg-purple-500"
+              />
+
               <ProgressRow
                 label="In Progress"
                 count={inProgress}
                 total={totalProblems}
                 color="bg-blue-500"
               />
+
+              <ProgressRow
+                label="Accepted"
+                count={accepted}
+                total={totalProblems}
+                color="bg-indigo-500"
+              />
+
               <ProgressRow
                 label="Pending"
                 count={pending}
@@ -251,7 +261,7 @@ export default function ReportsPage() {
                 <div>
                   <p className="text-sm font-semibold">Completion Rate</p>
                   <p className="mt-1 text-xs text-slate-500">
-                    {completionRate}% of submitted problems are solved.
+                    {completionRate}% of submitted problems are completed.
                   </p>
                 </div>
               </div>
@@ -264,32 +274,25 @@ export default function ReportsPage() {
               Most common problem categories
             </p>
 
-            {technologies.length ? (
+            {categoryBreakdown.length ? (
               <div className="mt-6 space-y-5">
-                {technologies.map((item, index) => (
+                {categoryBreakdown.map((item, index) => (
                   <div key={`${item.name}-${index}`}>
                     <div className="mb-2 flex items-center justify-between gap-3">
                       <span className="text-sm font-medium text-slate-700">
                         {item.name}
                       </span>
+
                       <span className="text-xs font-semibold text-slate-500">
                         {item.count}
                       </span>
                     </div>
+
                     <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
                       <div
                         className="h-full rounded-full bg-indigo-500"
                         style={{
-                          width: `${Math.min(
-                            100,
-                            Math.max(
-                              0,
-                              Number(
-                                item.percent ??
-                                  (maxUsers ? (item.count / maxUsers) * 100 : 0)
-                              ) || 0
-                            )
-                          )}%`,
+                          width: `${(item.count / maxCategory) * 100}%`,
                         }}
                       />
                     </div>
@@ -306,7 +309,7 @@ export default function ReportsPage() {
           <div className="border-b border-slate-100 p-5 sm:p-6">
             <h2 className="font-bold">Top Solver Performance</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Solved problems and average ratings
+              Solver performance based on completed problems
             </p>
           </div>
 
@@ -315,16 +318,16 @@ export default function ReportsPage() {
               <thead className="bg-slate-50">
                 <tr className="text-xs text-slate-500">
                   <th className="px-5 py-4 font-semibold">Solver</th>
-                  <th className="px-5 py-4 font-semibold">Role</th>
-                  <th className="px-5 py-4 font-semibold">Solved</th>
-                  <th className="px-5 py-4 font-semibold">Rating</th>
+                  <th className="px-5 py-4 font-semibold">Total Assigned</th>
+                  <th className="px-5 py-4 font-semibold">Completed</th>
                 </tr>
               </thead>
+
               <tbody>
                 {topSolvers.length ? (
                   topSolvers.map((solver, index) => (
                     <tr
-                      key={solver.id || solver._id || solver.name || index}
+                      key={solver.solverId || index}
                       className="border-t border-slate-100"
                     >
                       <td className="px-5 py-4">
@@ -332,32 +335,26 @@ export default function ReportsPage() {
                           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-xs font-bold">
                             {index + 1}
                           </div>
+
                           <span className="text-sm font-semibold">
-                            {solver.name || "Unknown Solver"}
+                            {solver.name}
                           </span>
                         </div>
                       </td>
+
                       <td className="px-5 py-4 text-sm text-slate-500">
-                        {solver.role || "Solver"}
+                        {solver.total}
                       </td>
-                      <td className="px-5 py-4 text-sm font-semibold">
-                        {solver.solved ?? solver.solvedProblems ?? 0}
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className="inline-flex items-center gap-1 text-sm font-semibold">
-                          <Star
-                            size={14}
-                            className="fill-amber-400 text-amber-400"
-                          />
-                          {solver.rating ?? "N/A"}
-                        </span>
+
+                      <td className="px-5 py-4 text-sm font-semibold text-emerald-600">
+                        {solver.completed}
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
                     <td
-                      colSpan={4}
+                      colSpan={3}
                       className="px-5 py-8 text-center text-sm text-slate-400"
                     >
                       No solver performance data available.
@@ -370,7 +367,7 @@ export default function ReportsPage() {
         </section>
 
         <p className="text-center text-xs text-slate-400">
-          Report figures are loaded from the backend API.
+          Report figures are loaded from the FaceLink database.
         </p>
       </div>
     </main>
@@ -384,10 +381,12 @@ function StatCard({ title, value, note, icon: Icon }) {
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
           <Icon size={20} />
         </div>
+
         <span className="text-[10px] font-medium text-slate-400">
           FaceLink
         </span>
       </div>
+
       <p className="mt-4 text-sm text-slate-500">{title}</p>
       <p className="mt-1 text-2xl font-bold">{value}</p>
       <p className="mt-2 text-xs text-slate-400">{note}</p>
@@ -397,17 +396,21 @@ function StatCard({ title, value, note, icon: Icon }) {
 
 function ProgressRow({ label, count, total, color }) {
   const percent = total
-    ? Math.min(100, Math.round((count / total) * 100))
+    ? Math.round((count / total) * 100)
     : 0;
 
   return (
     <div>
       <div className="mb-2 flex items-center justify-between gap-3">
-        <span className="text-sm font-medium text-slate-700">{label}</span>
+        <span className="text-sm font-medium text-slate-700">
+          {label}
+        </span>
+
         <span className="text-xs font-semibold text-slate-500">
           {count} ({percent}%)
         </span>
       </div>
+
       <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
         <div
           className={`h-full rounded-full ${color}`}

@@ -14,7 +14,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-const API = "http://localhost:5000/api/admin";
+const API = "/api/admin/users";
 
 export default function ManageUsersPage() {
   const [users, setUsers] = useState([]);
@@ -25,61 +25,56 @@ export default function ManageUsersPage() {
   const [apiError, setApiError] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
 
-  useEffect(() => {
-    const loadUsers = async () => {
-      try {
-        const res = await fetch(`${API}/users`);
-        if (!res.ok) throw new Error("Failed to load users");
+  const loadUsers = async () => {
+    try {
+      setLoading(true);
+      setApiError("");
 
-        const data = await res.json();
-        if (!data.success || !Array.isArray(data.users)) {
-          throw new Error("Invalid users response");
-        }
+      const res = await fetch(API, { cache: "no-store" });
+      const data = await res.json();
 
-        setUsers(
-          data.users.map((user, index) => {
-            const name = user.name || user.fullName || "Unknown User";
-
-            return {
-              ...user,
-              id: user.id ?? user._id ?? index + 1,
-              name,
-              email: user.email || "No email",
-              role: user.role
-                ? user.role.charAt(0).toUpperCase() +
-                  user.role.slice(1).toLowerCase()
-                : "Seeker",
-              status: user.status
-                ? user.status.charAt(0).toUpperCase() +
-                  user.status.slice(1).toLowerCase()
-                : "Active",
-              joined: user.joined
-                ? user.joined
-                : user.createdAt
-                  ? new Date(user.createdAt).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "2-digit",
-                      year: "numeric",
-                    })
-                  : "—",
-              initials: name
-                .split(" ")
-                .map((part) => part[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase(),
-            };
-          })
-        );
-
-        setApiError("");
-      } catch {
-        setApiError("Could not connect to the users API.");
-      } finally {
-        setLoading(false);
+      if (!res.ok || !data.success || !Array.isArray(data.users)) {
+        throw new Error(data.message || "Failed to load users.");
       }
-    };
 
+      setUsers(
+        data.users.map((user, index) => {
+          const name = user.name || user.fullName || "Unknown User";
+          const role = (user.role || user.accountType || "seeker")
+            .toLowerCase();
+          const status = (user.status || "Active").toLowerCase();
+
+          return {
+            ...user,
+            id: String(user.id ?? user._id ?? index + 1),
+            name,
+            email: user.email || "No email",
+            role: role === "solver" ? "Solver" : "Seeker",
+            status: status === "inactive" ? "Inactive" : "Active",
+            joined: user.createdAt
+              ? new Date(user.createdAt).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "2-digit",
+                  year: "numeric",
+                })
+              : "—",
+            initials: name
+              .split(" ")
+              .map((part) => part[0])
+              .join("")
+              .slice(0, 2)
+              .toUpperCase(),
+          };
+        })
+      );
+    } catch (error) {
+      setApiError(error.message || "Could not connect to the users API.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     loadUsers();
   }, []);
 
@@ -101,19 +96,28 @@ export default function ManageUsersPage() {
     [users, search, roleFilter, statusFilter]
   );
 
-  const totalSeekers = users.filter((user) => user.role === "Seeker").length;
-  const totalSolvers = users.filter((user) => user.role === "Solver").length;
-  const activeUsers = users.filter((user) => user.status === "Active").length;
+  const totalSeekers = users.filter(
+    (user) => user.role === "Seeker"
+  ).length;
+
+  const totalSolvers = users.filter(
+    (user) => user.role === "Solver"
+  ).length;
+
+  const activeUsers = users.filter(
+    (user) => user.status === "Active"
+  ).length;
 
   const toggleStatus = async (user) => {
-    const nextStatus = user.status === "Active" ? "Inactive" : "Active";
+    const nextStatus =
+      user.status === "Active" ? "Inactive" : "Active";
 
     setUpdatingId(user.id);
     setApiError("");
 
     try {
       const res = await fetch(
-        `${API}/users/${encodeURIComponent(user.id)}/status`,
+        `${API}/${encodeURIComponent(user.id)}/status`,
         {
           method: "PATCH",
           headers: {
@@ -126,7 +130,7 @@ export default function ManageUsersPage() {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        throw new Error(data.message || "Could not update user status");
+        throw new Error(data.message || "Could not update user status.");
       }
 
       setUsers((previous) =>
@@ -156,7 +160,9 @@ export default function ManageUsersPage() {
               Back to Dashboard
             </Link>
 
-            <h1 className="text-2xl pt-16 font-bold sm:text-3xl">Manage Users</h1>
+            <h1 className="pt-16 text-2xl font-bold sm:text-3xl">
+              Manage Users
+            </h1>
 
             <p className="mt-2 text-sm text-slate-500">
               View and manage FaceLink community members.
@@ -336,9 +342,15 @@ export default function ManageUsersPage() {
             <p className="text-xs text-slate-500">
               Showing {filteredUsers.length} of {users.length} users
             </p>
-            <span className="text-xs font-medium text-slate-400">
-              Backend API
-            </span>
+
+            <button
+              type="button"
+              onClick={loadUsers}
+              disabled={loading}
+              className="text-xs font-semibold text-indigo-600 transition hover:text-indigo-800 disabled:opacity-50"
+            >
+              {loading ? "Loading..." : "Refresh Users"}
+            </button>
           </div>
         </section>
       </div>

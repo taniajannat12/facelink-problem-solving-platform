@@ -9,85 +9,78 @@ import {
   Send,
   Paperclip,
   CheckCircle2,
-  Circle,
   MessageSquare,
   UserRound,
   ShieldCheck,
 } from "lucide-react";
 
-const API_URL = "http://localhost:5000/api/chat";
-
 export default function ChatPage() {
   const searchParams = useSearchParams();
+  const problemId = searchParams.get("problemId");
 
-  const [role, setRole] = useState("solver");
   const [messages, setMessages] = useState([]);
   const [message, setMessage] = useState("");
-  const [isSolved, setIsSolved] = useState(false);
+  const [role, setRole] = useState("");
+  const [problemInfo, setProblemInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
-  const conversationId =
-    searchParams.get("conversationId") ||
-    searchParams.get("problemId") ||
-    "problem123";
+  const [finalSolution, setFinalSolution] = useState("");
+  const [submittingSolution, setSubmittingSolution] = useState(false);
+  const [confirmingSolution, setConfirmingSolution] = useState(false);
+  const [actionMessage, setActionMessage] = useState("");
 
-  const problem = searchParams.get("problem") || "";
-  const solverId = searchParams.get("solverId") || "solver456";
-  const solverName = searchParams.get("solverName") || "Arif Hasan";
-  const seekerId = searchParams.get("seekerId") || "seeker123";
-  const seekerName = searchParams.get("seekerName") || "Rahim Hasan";
-  const problemTitle =
-    searchParams.get("title") || "Next.js Authentication Problem";
-
-  const currentId = role === "solver" ? solverId : seekerId;
-  const currentName = role === "solver" ? solverName : seekerName;
-
-  const loadMessages = useCallback(async (showLoading = false) => {
-    if (showLoading) setLoading(true);
-
-    try {
-      const response = await fetch(
-        `${API_URL}/${encodeURIComponent(conversationId)}/messages`,
-        { cache: "no-store" }
-      );
-
-      if (!response.ok) {
-        throw new Error("Could not load messages.");
+  const loadMessages = useCallback(
+    async (showLoading = false) => {
+      if (!problemId) {
+        setError("Problem ID is missing.");
+        setLoading(false);
+        return;
       }
 
-      const result = await response.json();
+      if (showLoading) setLoading(true);
 
-      if (!result.success) {
-        throw new Error(result.message || "Could not load messages.");
+      try {
+        const response = await fetch(
+          `/api/chat/${encodeURIComponent(problemId)}/messages`,
+          { cache: "no-store" }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Could not load messages.");
+        }
+
+        setRole(result.role);
+        setProblemInfo(result.problem);
+
+        setMessages(
+          (result.messages || []).map((item) => ({
+            id: item._id,
+            sender: item.senderRole,
+            senderId: item.senderId,
+            name: item.senderName || "User",
+            text: item.text,
+            time: item.createdAt
+              ? new Date(item.createdAt).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "",
+          }))
+        );
+
+        setError("");
+      } catch (err) {
+        setError(err.message || "Could not connect to chat.");
+      } finally {
+        if (showLoading) setLoading(false);
       }
-
-      setMessages(
-        (result.messages || []).map((item) => ({
-          id: item.id,
-          sender: item.senderRole || item.sender,
-          senderId: item.senderId,
-          name: item.senderName || item.name || "User",
-          text: item.text,
-          time: item.createdAt
-            ? new Date(item.createdAt).toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : item.time || "",
-        }))
-      );
-
-      setError("");
-    } catch {
-      setError(
-        "Backend-er sathe connect kora jacche na. Backend server check koro."
-      );
-    } finally {
-      if (showLoading) setLoading(false);
-    }
-  }, [conversationId]);
+    },
+    [problemId]
+  );
 
   useEffect(() => {
     loadMessages(true);
@@ -104,25 +97,18 @@ export default function ChatPage() {
 
     const text = message.trim();
 
-    if (!text || isSolved || sending) return;
+    if (!text || sending || !problemId) return;
 
     setSending(true);
     setError("");
 
     try {
       const response = await fetch(
-        `${API_URL}/${encodeURIComponent(conversationId)}/messages`,
+        `/api/chat/${encodeURIComponent(problemId)}/messages`,
         {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            senderId: currentId,
-            senderRole: role,
-            senderName: currentName,
-            text,
-          }),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
         }
       );
 
@@ -135,44 +121,121 @@ export default function ChatPage() {
       setMessage("");
       await loadMessages(false);
     } catch (err) {
-      setError(
-        err.message || "Message send kora jayni. Backend check koro."
-      );
+      setError(err.message || "Message could not be sent.");
     } finally {
       setSending(false);
     }
   }
 
-  function handleSolved() {
-    setIsSolved((previous) => !previous);
+  async function handleSubmitSolution(e) {
+    e.preventDefault();
+
+    const solution = finalSolution.trim();
+
+    if (!solution || submittingSolution || !problemId) return;
+
+    setSubmittingSolution(true);
+    setError("");
+    setActionMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/chat/${encodeURIComponent(problemId)}/solution`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ solution }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Could not submit solution.");
+      }
+
+      setFinalSolution("");
+      setActionMessage("Final solution submitted successfully.");
+      await loadMessages(false);
+    } catch (err) {
+      setError(err.message || "Solution submission failed.");
+    } finally {
+      setSubmittingSolution(false);
+    }
   }
+
+  async function handleConfirmSolution() {
+    if (!problemId || confirmingSolution) return;
+
+    const confirmed = window.confirm(
+      "Are you sure this solution solves your problem?"
+    );
+
+    if (!confirmed) return;
+
+    setConfirmingSolution(true);
+    setError("");
+    setActionMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/chat/${encodeURIComponent(problemId)}/confirm`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Could not confirm solution.");
+      }
+
+      setActionMessage("Solution confirmed. Problem completed.");
+      await loadMessages(false);
+    } catch (err) {
+      setError(err.message || "Could not confirm solution.");
+    } finally {
+      setConfirmingSolution(false);
+    }
+  }
+
+  const isSolved = problemInfo?.status === "Completed";
+  const solutionSubmitted = problemInfo?.status === "Solution Submitted";
+  const hasFinalSolution = Boolean(problemInfo?.finalSolution);
+
+  const currentId =
+    role === "solver"
+      ? problemInfo?.solverId
+      : problemInfo?.seekerId;
+
+  const otherPersonName =
+    role === "solver"
+      ? problemInfo?.seekerName
+      : problemInfo?.solverName;
+
+  const dashboardLink =
+    role === "solver" ? "/solver/dashboard" : "/seeker/dashboard";
+
+  const problemTitle = problemInfo?.title || "Problem Conversation";
+  const problemDescription = problemInfo?.description || "";
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <Link
-            href={role === "solver" ? "/solver/dashboard" : "/seeker/dashboard"}
+            href={dashboardLink}
             className="flex items-center gap-2 text-sm font-medium text-slate-600 transition hover:text-blue-600"
           >
             <ArrowLeft size={18} />
             Dashboard
           </Link>
 
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-slate-500">
-              View as
-            </span>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-blue-500"
-              aria-label="Select chat role"
-            >
-              <option value="solver">Human Solver</option>
-              <option value="seeker">Seeker</option>
-            </select>
-          </div>
+          <span className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold capitalize text-blue-700">
+            {role || "Loading..."}
+          </span>
         </div>
       </header>
 
@@ -186,7 +249,7 @@ export default function ChatPage() {
 
               <div className="min-w-0">
                 <h1 className="truncate font-bold text-slate-900">
-                  {role === "solver" ? seekerName : solverName}
+                  {otherPersonName || "Loading user..."}
                 </h1>
                 <p className="text-xs text-slate-500">
                   {role === "solver" ? "Problem Seeker" : "Human Solver"}
@@ -198,10 +261,12 @@ export default function ChatPage() {
               className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
                 isSolved
                   ? "bg-green-100 text-green-700"
+                  : solutionSubmitted
+                  ? "bg-blue-100 text-blue-700"
                   : "bg-amber-100 text-amber-700"
               }`}
             >
-              {isSolved ? "Solved" : "In Progress"}
+              {problemInfo?.status || "Loading..."}
             </span>
           </div>
 
@@ -211,9 +276,9 @@ export default function ChatPage() {
             </p>
             <h2 className="font-semibold text-slate-800">{problemTitle}</h2>
 
-            {problem && (
+            {problemDescription && (
               <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">
-                {problem}
+                {problemDescription}
               </p>
             )}
           </div>
@@ -223,9 +288,16 @@ export default function ChatPage() {
               <p className="py-10 text-center text-sm text-slate-500">
                 Loading messages...
               </p>
+            ) : error && messages.length === 0 ? (
+              <p className="py-10 text-center text-sm text-red-600">
+                {error}
+              </p>
             ) : messages.length === 0 ? (
               <div className="py-10 text-center">
-                <MessageSquare className="mx-auto mb-3 text-slate-300" size={34} />
+                <MessageSquare
+                  className="mx-auto mb-3 text-slate-300"
+                  size={34}
+                />
                 <p className="font-medium text-slate-700">
                   No messages yet
                 </p>
@@ -235,14 +307,15 @@ export default function ChatPage() {
               </div>
             ) : (
               messages.map((item) => {
-                const isMine = item.senderId
-                  ? item.senderId === currentId
-                  : item.sender === role;
+                const isMine =
+                  String(item.senderId) === String(currentId);
 
                 return (
                   <div
                     key={item.id}
-                    className={`flex ${isMine ? "justify-end" : "justify-start"}`}
+                    className={`flex ${
+                      isMine ? "justify-end" : "justify-start"
+                    }`}
                   >
                     <div className="max-w-[85%] sm:max-w-[75%]">
                       <div
@@ -274,15 +347,21 @@ export default function ChatPage() {
             onSubmit={handleSend}
             className="border-t border-slate-200 bg-white p-4"
           >
-            {error && (
+            {error && messages.length > 0 && (
               <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
                 {error}
               </p>
             )}
 
+            {actionMessage && (
+              <p className="mb-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
+                {actionMessage}
+              </p>
+            )}
+
             {isSolved && (
               <p className="mb-3 text-center text-sm text-slate-500">
-                Conversation solved. Reopen it to send a message.
+                This problem has been completed.
               </p>
             )}
 
@@ -307,17 +386,23 @@ export default function ChatPage() {
                 }}
                 placeholder={
                   isSolved
-                    ? "Reopen the conversation to reply..."
+                    ? "Problem completed."
                     : "Write your message..."
                 }
                 rows={1}
-                disabled={isSolved || sending}
+                disabled={isSolved || sending || loading || !role}
                 className="max-h-32 min-h-11 flex-1 resize-y rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-blue-500 disabled:bg-slate-100"
               />
 
               <button
                 type="submit"
-                disabled={!message.trim() || isSolved || sending}
+                disabled={
+                  !message.trim() ||
+                  isSolved ||
+                  sending ||
+                  loading ||
+                  !role
+                }
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                 aria-label="Send message"
               >
@@ -342,9 +427,9 @@ export default function ChatPage() {
 
             <div className="space-y-4">
               <div>
-                <p className="text-xs text-slate-500">Conversation ID</p>
+                <p className="text-xs text-slate-500">Problem ID</p>
                 <p className="mt-1 break-all text-sm font-medium">
-                  {conversationId}
+                  {problemId || "Not available"}
                 </p>
               </div>
 
@@ -355,19 +440,93 @@ export default function ChatPage() {
 
               <div>
                 <p className="text-xs text-slate-500">Seeker</p>
-                <p className="mt-1 text-sm font-medium">{seekerName}</p>
+                <p className="mt-1 text-sm font-medium">
+                  {problemInfo?.seekerName || "Loading..."}
+                </p>
               </div>
 
               <div>
                 <p className="text-xs text-slate-500">Human Solver</p>
-                <p className="mt-1 text-sm font-medium">{solverName}</p>
+                <p className="mt-1 text-sm font-medium">
+                  {problemInfo?.solverName || "Loading..."}
+                </p>
               </div>
 
               <div>
                 <p className="text-xs text-slate-500">Messages</p>
-                <p className="mt-1 text-sm font-semibold">{messages.length}</p>
+                <p className="mt-1 text-sm font-semibold">
+                  {messages.length}
+                </p>
               </div>
             </div>
+          </div>
+
+          {/* Final Solution */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex items-center gap-2">
+              <CheckCircle2 size={19} className="text-blue-600" />
+              <h2 className="font-bold text-slate-900">Final Solution</h2>
+            </div>
+
+            {hasFinalSolution ? (
+              <>
+                <div className="rounded-xl bg-slate-50 p-4">
+                  <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                    {problemInfo.finalSolution}
+                  </p>
+                </div>
+
+                <p className="mt-3 text-xs text-slate-500">
+                  {isSolved
+                    ? "The seeker has confirmed this solution."
+                    : "Waiting for the seeker to confirm the solution."}
+                </p>
+
+                {role === "seeker" && solutionSubmitted && (
+                  <button
+                    type="button"
+                    onClick={handleConfirmSolution}
+                    disabled={confirmingSolution}
+                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                  >
+                    <CheckCircle2 size={17} />
+                    {confirmingSolution
+                      ? "Confirming..."
+                      : "Confirm Solution"}
+                  </button>
+                )}
+              </>
+            ) : role === "solver" ? (
+              <form onSubmit={handleSubmitSolution}>
+                <p className="mb-3 text-sm leading-6 text-slate-500">
+                  When you solve the problem, submit your final solution here.
+                </p>
+
+                <textarea
+                  value={finalSolution}
+                  onChange={(e) => setFinalSolution(e.target.value)}
+                  rows={5}
+                  placeholder="Write the final solution..."
+                  disabled={submittingSolution || isSolved}
+                  className="w-full resize-y rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none transition focus:border-blue-500 disabled:bg-slate-100"
+                />
+
+                <button
+                  type="submit"
+                  disabled={!finalSolution.trim() || submittingSolution}
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                >
+                  <CheckCircle2 size={17} />
+                  {submittingSolution
+                    ? "Submitting..."
+                    : "Submit Final Solution"}
+                </button>
+              </form>
+            ) : (
+              <p className="text-sm leading-6 text-slate-500">
+                The solver has not submitted a final solution yet.
+              </p>
+            )}
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -378,28 +537,36 @@ export default function ChatPage() {
 
             <p className="mb-4 text-sm leading-6 text-slate-500">
               {isSolved
-                ? "This problem is currently marked as solved."
-                : "Mark this conversation as solved when the problem is resolved."}
+                ? "This problem has been completed."
+                : solutionSubmitted
+                ? "The final solution has been submitted. Waiting for seeker confirmation."
+                : "The conversation is active. The solver can submit a final solution when the problem is solved."}
             </p>
 
-            <button
-              type="button"
-              onClick={handleSolved}
-              className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+            <div
+              className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold ${
                 isSolved
-                  ? "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                  : "bg-green-600 text-white hover:bg-green-700"
+                  ? "bg-green-100 text-green-700"
+                  : solutionSubmitted
+                  ? "bg-blue-100 text-blue-700"
+                  : "bg-amber-100 text-amber-700"
               }`}
             >
-              {isSolved ? <Circle size={17} /> : <CheckCircle2 size={17} />}
-              {isSolved ? "Reopen Conversation" : "Mark as Solved"}
-            </button>
+              <CheckCircle2 size={17} />
+              {isSolved
+                ? "Completed"
+                : solutionSubmitted
+                ? "Awaiting Confirmation"
+                : "In Progress"}
+            </div>
           </div>
 
           <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
-            <p className="text-sm font-semibold text-blue-900">Backend Connected</p>
+            <p className="text-sm font-semibold text-blue-900">
+              MongoDB Connected
+            </p>
             <p className="mt-1 text-xs leading-5 text-blue-800">
-              Messages load from the Express API and refresh automatically. They are temporary until database storage is added.
+              Messages and final solutions are saved in MongoDB.
             </p>
           </div>
         </aside>
