@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -14,7 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-export default function ChatPage() {
+function ChatPageContent() {
   const searchParams = useSearchParams();
   const problemId = searchParams.get("problemId");
 
@@ -572,5 +571,19 @@ export default function ChatPage() {
         </aside>
       </main>
     </div>
+  );
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+          Loading chat...
+        </div>
+      }
+    >
+      <ChatPageContent />
+    </Suspense>
   );
 }
