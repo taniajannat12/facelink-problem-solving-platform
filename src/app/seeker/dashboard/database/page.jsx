@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
@@ -16,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 
-export default function SolutionsPage() {
+function SolutionsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -406,5 +405,19 @@ export default function SolutionsPage() {
         )}
       </main>
     </div>
+  );
+}
+
+export default function SolutionsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+          Loading solutions...
+        </div>
+      }
+    >
+      <SolutionsContent />
+    </Suspense>
   );
 }
