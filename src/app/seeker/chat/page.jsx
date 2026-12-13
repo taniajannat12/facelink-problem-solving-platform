@@ -1,11 +1,11 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-export const dynamic = "force-dynamic";
-export default function SeekerChat() {
+
+function SeekerChatContent() {
   const searchParams = useSearchParams();
 
   const problemId = searchParams.get("problemId");
@@ -336,5 +336,19 @@ export default function SeekerChat() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function SeekerChat() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+          Loading chat...
+        </main>
+      }
+    >
+      <SeekerChatContent />
+    </Suspense>
   );
 }
